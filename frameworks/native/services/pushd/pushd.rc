@@ -1,0 +1,8 @@
+service pushd /system_ext/bin/pushd
+    class main
+    user  system
+    group system inet
+
+
+on post-fs-data
+    mkdir /data/misc/pushd 0700 system system
