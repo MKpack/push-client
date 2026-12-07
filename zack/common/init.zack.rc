@@ -1,0 +1,3 @@
+on post-fs-data
+    mkdir /metadata/counter 0700 system system
+    restorecon /metadata/counter

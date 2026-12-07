@@ -1,0 +1,13 @@
+type pushd, domain, coredomain;
+type pushd_exec, system_file_type, exec_type, file_type;
+type pushd_data_file, file_type, data_file_type, core_data_file_type;
+
+# init 执行 pushd_exec 时自动切换到 pushd 域
+init_daemon_domain(pushd)
+
+
+# 允许创建 TCP socket 连接 Push Server
+net_domain(pushd)
+
+allow pushd pushd_data_file:dir create_dir_perms;
+allow pushd pushd_data_file:file create_file_perms;

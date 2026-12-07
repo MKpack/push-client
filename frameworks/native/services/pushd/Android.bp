@@ -21,6 +21,11 @@ cc_library_static {
     defaults: ["pushd_defults"],
     srcs: [
         "PushDaemon.cpp",
+        "handler/RegisterHandler.cpp",
+        "handler/SessionOpenHandler.cpp",
+        "protocol/PushProtocol.cpp",
+        "session/DeviceRegistrationStore.cpp",
+        "transport/PushConnection.cpp",
     ],
     export_include_dirs: ["."],
 }
