@@ -13,9 +13,11 @@ namespace android::pushd::protocol {
     inline constexpr std::uint32_t kMagic = 0x50555348; // ASCII "PUSH"
     inline constexpr std::uint8_t kVersion = 1;
     // PUSH + VERSION + TYPE = 6
-    inline constexpr std::size_t kHeaderSize = 6;
+    inline constexpr std::size_t kHeaderSize = 10; // PUSH(4) + VERSION(1) + TYPE(1) + LENGTH(4)
+    inline constexpr std::size_t kMaxBodySize = 64 * 1024; // 64KB
     inline constexpr std::size_t kDeviceIdSize = 36;
     inline constexpr std::size_t kResultCodeSize = 2;
+    inline constexpr std::size_t kInstallUuidSize = 36;
 
 
 
@@ -26,6 +28,10 @@ namespace android::pushd::protocol {
         std::vector<std::uint8_t> body;
     };
 
+    struct DecodedHeader {
+        FrameType type;
+        std::uint32_t bodyLength;
+    };
 
     enum class DecodeStatus {
         NeedMoreData,
@@ -34,7 +40,7 @@ namespace android::pushd::protocol {
     };
 
     // 校验固定HEADER，取出type
-    std::optional<FrameType> decodeHeader(const HeaderBytes& bytes);
+    std::optional<DecodedHeader> decodeHeader(const HeaderBytes& bytes);
 
     // 拿出数据
     DecodeStatus decodeFrame(const std::uint8_t* bytes, std::size_t size, Frame& frame, std::size_t& consumed);

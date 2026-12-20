@@ -24,8 +24,11 @@ cc_library_static {
         "handler/RegisterHandler.cpp",
         "handler/SessionOpenHandler.cpp",
         "protocol/PushProtocol.cpp",
-        "session/DeviceRegistrationStore.cpp",
+        "storage/DeviceRegistrationStore.cpp",
         "transport/PushConnection.cpp",
+        "handler/HeartbeatHandler.cpp",
+        "session/HeartbeatTracker.cpp",
+        "session/SessionController.cpp",
     ],
     export_include_dirs: ["."],
 }

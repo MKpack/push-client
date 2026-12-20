@@ -31,9 +31,9 @@ public:
         return true;
     }
 
-    // 完成注册
-    [[nodiscard]] bool completeRegistration() {
-        return transition(State::WaitingForRegisterResult, State::Idle);
+    // 注册成功并直接上线
+    [[nodiscard]] bool completeRegistrationAndMarkOnline() {
+        return transition(State::WaitingForRegisterResult, State::Online);
     }
 
     // 开始设备上线流程

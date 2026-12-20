@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <string_view>
+#include <string>
 
 #include "../protocol/PushProtocol.h"
 
@@ -15,10 +16,15 @@ public:
         InvalidReply,
     };
 
-    [[nodiscard]] static std::optional<protocol::Frame> buildRequest(
-            std::string_view deviceId);
+    struct Reply {
+        Result status;
+        std::string deviceId;
+    };
 
-    [[nodiscard]] static Result parseResult(const protocol::Frame& frame);
+    [[nodiscard]] static std::optional<protocol::Frame> buildRequest(
+            std::string_view installUuid);
+
+    [[nodiscard]] static Reply parseResult(const protocol::Frame& frame);
 };
 
 }  // namespace android::pushd

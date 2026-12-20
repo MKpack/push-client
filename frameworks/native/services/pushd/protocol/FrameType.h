@@ -6,10 +6,15 @@
 namespace android::pushd::protocol {
 // 协议帧的type
 enum class FrameType: uint8_t {
-    SessionOpen = 0x01,
-    SessionReady = 0x02,
-    DeviceRegister = 0x05,
-    DeviceRegisterResult = 0x06,
-    SessionRejected = 0x07
+    // 0x1x: 注册与会话
+    DeviceRegister = 0x11,
+    DeviceRegisterResult = 0x12,
+    SessionOpen = 0x13,
+    SessionReady = 0x14,
+    SessionRejected = 0x15,
+
+    // 0x2x: 心跳保活
+    Heartbeat = 0x21,
+    HeartbeatReply = 0x22,
 };
 }   // android::pushd::protocol
