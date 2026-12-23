@@ -45,6 +45,7 @@ private:
     [[nodiscard]] bool handleRegisterResult(const protocol::Frame& frame, Clock::time_point now);
     [[nodiscard]] bool handleSessionOpenResult(const protocol::Frame& frame, Clock::time_point now);
     [[nodiscard]] bool handleHeartbeatReply(const protocol::Frame& frame, Clock::time_point now);
+    [[nodiscard]] bool handlePushDeliver(const protocol::Frame& frame);
 
     PushConnection& mConnection;
     DeviceRegistrationStore mRegistrationStore;

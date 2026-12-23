@@ -15,6 +15,7 @@ constexpr std::array<std::uint8_t, 5> kHeaderPrefix{
     kVersion,
 };
 
+// 检查type是否合法
 bool isValidFrameType(FrameType type) {
     switch (type) {
         case FrameType::SessionOpen:
@@ -24,6 +25,8 @@ bool isValidFrameType(FrameType type) {
         case FrameType::SessionRejected:
         case FrameType::Heartbeat:
         case FrameType::HeartbeatReply:
+        case FrameType::PushDeliver:
+        case FrameType::PushAck:
             return true;
         default:
             return false;

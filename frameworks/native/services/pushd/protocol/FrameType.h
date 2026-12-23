@@ -16,5 +16,9 @@ enum class FrameType: uint8_t {
     // 0x2x: 心跳保活
     Heartbeat = 0x21,
     HeartbeatReply = 0x22,
+
+    // 0x3x: 推送消息
+    PushDeliver = 0x31,
+    PushAck = 0x32,
 };
 }   // android::pushd::protocol

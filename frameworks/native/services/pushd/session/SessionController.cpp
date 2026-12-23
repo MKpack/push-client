@@ -9,6 +9,7 @@
 #include "../handler/HeartbeatHandler.h"
 #include "../handler/RegisterHandler.h"
 #include "../handler/SessionOpenHandler.h"
+#include "../handler/PushMessageHandler.h"
 
 
 namespace android::pushd {
@@ -57,6 +58,8 @@ bool SessionController::onFrame(const protocol::Frame& frame, Clock::time_point 
             return handleSessionOpenResult(frame, now);
         case protocol::FrameType::HeartbeatReply:
             return handleHeartbeatReply(frame, now);
+        case protocol::FrameType::PushDeliver:
+            return handlePushDeliver(frame);
         default:
             LOG(WARNING) << "unexpected frame type " << static_cast<int>(frame.type);
             return false;
@@ -85,6 +88,7 @@ bool SessionController::onTimer(Clock::time_point now) {
                 return false;
             }
             mHeartbeat.onSent(now);
+            LOG(INFO) << "sent HEARTBEAT: deviceId=" << mDeviceId;
             return true;
     }
     return true;
@@ -202,6 +206,30 @@ bool SessionController::handleHeartbeatReply(
     if (!mSession || mSession->state() != DeviceSession::State::Online ||
         !HeartbeatHandler::isValidReply(frame) || !mHeartbeat.onReply(now)) {
         LOG(WARNING) << "unexpected or invalid HEARTBEAT_REPLY";
+        return false;
+    }
+    LOG(INFO) << "received HEARTBEAT_REPLY: deviceId=" << mDeviceId;
+    return true;
+}
+
+bool SessionController::handlePushDeliver(const protocol::Frame& frame) {
+    if (!mSession || mSession->state() != DeviceSession::State::Online) {
+        LOG(WARNING) << "unexpected PUSH_DELIVER before online";
+        return false;
+    }
+
+    const auto msg = PushMessageHandler::parseDeliver(frame);
+    if (!msg) {
+        LOG(WARNING) << "invalid PUSH_DELIVER frame";
+        return false;
+    }
+
+    LOG(INFO) << "PUSH_DELIVER received: msgId=" << msg->msgId
+              << ", targetPkg=" << msg->targetPkg
+              << ", payload=" << msg->payload;
+
+    if (!mConnection.sendFrame(PushMessageHandler::buildAck(msg->msgId))) {
+        LOG(WARNING) << "failed to send PUSH_ACK: msgId=" << msg->msgId;
         return false;
     }
     return true;
