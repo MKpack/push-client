@@ -15,9 +15,15 @@ namespace android::pushd::protocol {
     // PUSH + VERSION + TYPE = 6
     inline constexpr std::size_t kHeaderSize = 10; // PUSH(4) + VERSION(1) + TYPE(1) + LENGTH(4)
     inline constexpr std::size_t kMaxBodySize = 64 * 1024; // 64KB
-    inline constexpr std::size_t kDeviceIdSize = 36;
-    inline constexpr std::size_t kResultCodeSize = 2;
+
     inline constexpr std::size_t kInstallUuidSize = 36;
+    inline constexpr std::size_t kDeviceIdSize = 36;
+    inline constexpr std::size_t kAppKeySize = 32;
+    inline constexpr std::size_t kTokenSize = 32;
+    inline constexpr std::size_t kRequestIdSize = 4;
+    inline constexpr std::size_t kMsgIdSize = 8;
+    inline constexpr std::size_t kPkgLenSize = 2;
+    inline constexpr std::size_t kResultCodeSize = 2;
 
 
 

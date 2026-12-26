@@ -25,6 +25,7 @@ cc_library_static {
         "handler/SessionOpenHandler.cpp",
         "handler/HeartbeatHandler.cpp",
         "handler/PushMessageHandler.cpp",
+        "handler/AppRegisterHandler.cpp",
         "protocol/PushProtocol.cpp",
         "storage/DeviceRegistrationStore.cpp",
         "transport/PushConnection.cpp",

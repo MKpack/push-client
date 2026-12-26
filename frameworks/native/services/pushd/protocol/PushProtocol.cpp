@@ -27,6 +27,8 @@ bool isValidFrameType(FrameType type) {
         case FrameType::HeartbeatReply:
         case FrameType::PushDeliver:
         case FrameType::PushAck:
+        case FrameType::AppRegister:
+        case FrameType::AppRegisterResult:
             return true;
         default:
             return false;

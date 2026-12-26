@@ -20,5 +20,9 @@ enum class FrameType: uint8_t {
     // 0x3x: 推送消息
     PushDeliver = 0x31,
     PushAck = 0x32,
+
+    // 0x4x: 应用注册
+    AppRegister = 0x41,
+    AppRegisterResult = 0x42,
 };
 }   // android::pushd::protocol

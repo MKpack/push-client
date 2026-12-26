@@ -3,6 +3,8 @@
 #include <chrono>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 
 #include "../protocol/PushProtocol.h"
 #include "../transport/PushConnection.h"
@@ -32,6 +34,10 @@ public:
     // 返回当前会话最早需要被唤醒的时间点（供 PushDaemon 设置 timerfd）
     [[nodiscard]] std::optional<Clock::time_point> nextDeadline() const;
 
+    // 在线状态下发起应用推送注册；未上线或发送失败返回 std::nullopt
+    [[nodiscard]] std::optional<std::uint32_t> registerApp(
+        std::string_view appKey, std::string_view pkg);
+
 private:
     // 回复超时时间10s
     static constexpr auto kReplyTimeout = std::chrono::seconds{10};
@@ -46,6 +52,7 @@ private:
     [[nodiscard]] bool handleSessionOpenResult(const protocol::Frame& frame, Clock::time_point now);
     [[nodiscard]] bool handleHeartbeatReply(const protocol::Frame& frame, Clock::time_point now);
     [[nodiscard]] bool handlePushDeliver(const protocol::Frame& frame);
+    [[nodiscard]] bool handleAppRegisterResult(const protocol::Frame& frame);
 
     PushConnection& mConnection;
     DeviceRegistrationStore mRegistrationStore;
@@ -55,5 +62,12 @@ private:
     std::string mDeviceId;
     std::optional<DeviceSession> mSession;
     std::optional<Clock::time_point> mReplyDeadline;
+
+    struct PendingAppRegister {
+        std::string appKey;
+        std::string pkg;
+    };
+    std::uint32_t mNextAppRequestId = 1;
+    std::unordered_map<std::uint32_t, PendingAppRegister> mPendingAppRegisters;
 };
 }

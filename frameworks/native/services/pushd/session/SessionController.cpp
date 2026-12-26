@@ -10,6 +10,7 @@
 #include "../handler/RegisterHandler.h"
 #include "../handler/SessionOpenHandler.h"
 #include "../handler/PushMessageHandler.h"
+#include "../handler/AppRegisterHandler.h"
 
 
 namespace android::pushd {
@@ -17,6 +18,7 @@ namespace android::pushd {
 SessionController::SessionController(PushConnection& connection)
     : mConnection(connection) {}
 
+// 在连接前判断uuid是否已经落盘存在了
 bool SessionController::prepareBeforeConnect() {
     if (mInstallUuid.empty() && !mRegistrationStore.loadOrCreateInstallUuid(mInstallUuid)) {
         LOG(WARNING) << "failed to load or create install_uuid";
@@ -26,10 +28,12 @@ bool SessionController::prepareBeforeConnect() {
 }
 
 bool SessionController::onConnected(Clock::time_point now) {
+    // 原地构造一个session
     mSession.emplace();
     mReplyDeadline.reset();
     mHeartbeat.stop();
 
+    // 加载deviceId如果存在就说明注册了，直接发上线的请求；如果不存在就发请求注册并上线
     switch (mRegistrationStore.loadDeviceId(mDeviceId)) {
         case DeviceRegistrationStore::ReadState::Registered:
             return sendSessionOpenRequest(now);
@@ -47,6 +51,7 @@ void SessionController::onDisconnected() {
     mSession.reset();
     mReplyDeadline.reset();
     mHeartbeat.stop();
+    mPendingAppRegisters.clear();
 }
 
 bool SessionController::onFrame(const protocol::Frame& frame, Clock::time_point now) {
@@ -60,6 +65,8 @@ bool SessionController::onFrame(const protocol::Frame& frame, Clock::time_point 
             return handleHeartbeatReply(frame, now);
         case protocol::FrameType::PushDeliver:
             return handlePushDeliver(frame);
+        case protocol::FrameType::AppRegisterResult:
+            return handleAppRegisterResult(frame);
         default:
             LOG(WARNING) << "unexpected frame type " << static_cast<int>(frame.type);
             return false;
@@ -137,23 +144,28 @@ bool SessionController::handleRegisterResult(
     }
 
     const auto reply = RegisterHandler::parseResult(frame);
-    switch (reply.status) {
-        case RegisterHandler::Result::Registered:
+    if (!reply) {
+        LOG(WARNING) << "invalid DEVICE_REGISTER_RESULT";
+        return false;
+    }
+    switch (reply->code) {
+        case ResultCode::Ok:
             break;
-        case RegisterHandler::Result::TemporarilyUnavailable:
+        case ResultCode::TemporarilyUnavailable:
             LOG(WARNING) << "registration temporarily unavailable (2001)";
             return false;
-        case RegisterHandler::Result::InvalidReply:
-            LOG(WARNING) << "invalid DEVICE_REGISTER_RESULT";
+        default:
+            LOG(WARNING) << "unexpected DEVICE_REGISTER_RESULT code: "
+                         << static_cast<std::uint16_t>(reply->code);
             return false;
     }
 
-    if (!mRegistrationStore.saveDeviceId(reply.deviceId)) {
+    if (!mRegistrationStore.saveDeviceId(reply->deviceId)) {
         LOG(WARNING) << "failed to save device_id";
         return false;
     }
 
-    mDeviceId = reply.deviceId;
+    mDeviceId = reply->deviceId;
     if (!mSession->completeRegistrationAndMarkOnline()) return false;
 
     mReplyDeadline.reset();
@@ -169,15 +181,20 @@ bool SessionController::handleSessionOpenResult(
         return false;
     }
 
-    switch (SessionOpenHandler::parseResult(frame)) {
-        case SessionOpenHandler::Result::Ready:
+    const auto reply = SessionOpenHandler::parseResult(frame);
+    if (!reply) {
+        LOG(WARNING) << "invalid session open reply";
+        return false;
+    }
+    switch (*reply) {
+        case ResultCode::Ok:
             if (!mSession->markOnline()) return false;
             mReplyDeadline.reset();
             mHeartbeat.start(now);
             LOG(INFO) << "SESSION_READY: deviceId=" << mDeviceId;
             return true;
 
-        case SessionOpenHandler::Result::DeviceNotRegistered:
+        case ResultCode::DeviceNotRegistered:
             if (!mRegistrationStore.clearDeviceId()) {
                 LOG(WARNING) << "failed to clear persisted device_id";
                 return false;
@@ -190,12 +207,13 @@ bool SessionController::handleSessionOpenResult(
             LOG(INFO) << "device no longer registered (1001), registering again";
             return sendRegisterRequest(now);
 
-        case SessionOpenHandler::Result::TemporarilyUnavailable:
+        case ResultCode::TemporarilyUnavailable:
             LOG(WARNING) << "session open temporarily unavailable (2001)";
             return false;
 
-        case SessionOpenHandler::Result::InvalidReply:
-            LOG(WARNING) << "invalid session open reply";
+        default:
+            LOG(WARNING) << "unexpected SESSION_OPEN_RESULT code: "
+                         << static_cast<std::uint16_t>(*reply);
             return false;
     }
     return false;
@@ -233,6 +251,76 @@ bool SessionController::handlePushDeliver(const protocol::Frame& frame) {
         return false;
     }
     return true;
+}
+
+
+std::optional<std::uint32_t> SessionController::registerApp(
+        std::string_view appKey, std::string_view pkg) {
+    if (!mSession || mSession->state() != DeviceSession::State::Online) {
+        LOG(WARNING) << "cannot register app while offline: pkg=" << pkg;
+        return std::nullopt;
+    }
+
+    const std::uint32_t requestId = mNextAppRequestId++;
+    const auto request = AppRegisterHandler::buildRequest(requestId, appKey, pkg);
+    if (!request) {
+        LOG(WARNING) << "invalid app registration parameters: pkg=" << pkg;
+        return std::nullopt;
+    }
+
+    if (!mConnection.sendFrame(*request)) {
+        LOG(WARNING) << "failed to send APP_REGISTER: requestId=" << requestId
+                     << ", pkg=" << pkg;
+        return std::nullopt;
+    }
+
+    mPendingAppRegisters.emplace(
+            requestId, PendingAppRegister{std::string(appKey), std::string(pkg)});
+    LOG(INFO) << "sent APP_REGISTER: requestId=" << requestId << ", pkg=" << pkg;
+    return requestId;
+}
+
+bool SessionController::handleAppRegisterResult(const protocol::Frame& frame) {
+    if (!mSession || mSession->state() != DeviceSession::State::Online) {
+        LOG(WARNING) << "unexpected APP_REGISTER_RESULT before online";
+        return false;
+    }
+
+    const auto reply = AppRegisterHandler::parseResult(frame);
+    if (!reply) {
+        LOG(WARNING) << "invalid APP_REGISTER_RESULT frame";
+        return false;
+    }
+
+    // TODO 以后还可以接入多线程，更快
+    const auto it = mPendingAppRegisters.find(reply->requestId);
+    if (it == mPendingAppRegisters.end()) {
+        LOG(WARNING) << "ignoring unknown APP_REGISTER_RESULT: requestId=" << reply->requestId;
+        return true;
+    }
+    const std::string pkg = it->second.pkg;
+    mPendingAppRegisters.erase(it);
+
+    switch (reply->code) {
+        case ResultCode::Ok:
+            LOG(INFO) << "APP_REGISTERED: requestId=" << reply->requestId
+                      << ", pkg=" << pkg << ", token=" << reply->token;
+            // TODO: 接入 Binder 后在这里回调 IPushDaemonCallback::onAppRegisterResult
+            return true;
+        case ResultCode::AppAuthFailed:
+            LOG(WARNING) << "APP_REGISTER rejected (1002): requestId=" << reply->requestId
+                         << ", pkg=" << pkg;
+            return true;
+        case ResultCode::TemporarilyUnavailable:
+            LOG(WARNING) << "APP_REGISTER temporarily unavailable (2001): requestId="
+                         << reply->requestId << ", pkg=" << pkg;
+            return true;
+        default:
+            LOG(WARNING) << "unexpected APP_REGISTER_RESULT code: "
+                         << static_cast<std::uint16_t>(reply->code);
+            return false;
+    }
+    return false;
 }
 
 } // namespace android::pushd

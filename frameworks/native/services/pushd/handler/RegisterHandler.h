@@ -5,26 +5,22 @@
 #include <string>
 
 #include "../protocol/PushProtocol.h"
+#include "../protocol/FrameCode.h"
 
 namespace android::pushd {
 
 class RegisterHandler final {
 public:
-    enum class Result {
-        Registered,
-        TemporarilyUnavailable,
-        InvalidReply,
-    };
 
-    struct Reply {
-        Result status;
-        std::string deviceId;
+    struct DeviceRegisterReply {
+        ResultCode code;
+        std::string deviceId;   // 仅status == ResultCode::Ok时有效
     };
 
     [[nodiscard]] static std::optional<protocol::Frame> buildRequest(
             std::string_view installUuid);
 
-    [[nodiscard]] static Reply parseResult(const protocol::Frame& frame);
+    [[nodiscard]] static std::optional<DeviceRegisterReply> parseResult(const protocol::Frame& frame);
 };
 
 }  // namespace android::pushd

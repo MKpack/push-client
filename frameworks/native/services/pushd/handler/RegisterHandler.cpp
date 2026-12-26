@@ -19,32 +19,29 @@ std::optional<protocol::Frame> RegisterHandler::buildRequest(
     };
 }
 
-RegisterHandler::Reply RegisterHandler::parseResult(
+std::optional<RegisterHandler::DeviceRegisterReply> RegisterHandler::parseResult(
         const protocol::Frame& frame) {
     if (frame.type != protocol::FrameType::DeviceRegisterResult ||
         frame.body.size() < protocol::kResultCodeSize) {
-        return {Result::InvalidReply, {}};
+        return std::nullopt;
     }
 
     const auto code = static_cast<ResultCode>(
             (static_cast<std::uint16_t>(frame.body[0]) << 8) | frame.body[1]);
 
-    if (code == ResultCode::Ok) {
-        if (frame.body.size() != protocol::kResultCodeSize + protocol::kDeviceIdSize) {
-            return {Result::InvalidReply, {}};
-        }
+    if (code == ResultCode::Ok && frame.body.size() == protocol::kResultCodeSize + protocol::kDeviceIdSize) {
         std::string deviceId(
             reinterpret_cast<const char*>(frame.body.data() + protocol::kResultCodeSize),
             protocol::kDeviceIdSize);
-        return {Result::Registered, std::move(deviceId)};
+        return DeviceRegisterReply{code, std::move(deviceId)};
     }
 
     if (code == ResultCode::TemporarilyUnavailable &&
         frame.body.size() == protocol::kResultCodeSize) {
-        return {Result::TemporarilyUnavailable, {}};
+        return DeviceRegisterReply{ResultCode::TemporarilyUnavailable, {}};
     }
 
-    return {Result::InvalidReply, {}};
+    return std::nullopt;
 }
 
 }  // namespace android::pushd

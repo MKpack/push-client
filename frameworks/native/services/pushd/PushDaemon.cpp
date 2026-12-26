@@ -25,6 +25,7 @@ int PushDaemon::run() {
     mReconnectAt = Clock::now();
 
     while (!stopping) {
+        // 进行首次连接或重连
         if (mConnection.fd() < 0 && mReconnectAt && Clock::now() >= *mReconnectAt) {
             mReconnectAt.reset();
             if (!connectAndStart()) {
@@ -47,6 +48,7 @@ int PushDaemon::run() {
         bool socketEvent = false;
         std::uint32_t socketFlags = 0;
 
+        // 处理epoll events列表，不同的事情有不同的处理逻辑
         for (int i = 0; i < count; ++i) {
             const int fd = events[i].data.fd;
             if (fd == mSignalFd) {
@@ -83,13 +85,17 @@ int PushDaemon::run() {
 }
 
 bool PushDaemon::initEventLoop() {
+    // 创建epoll内核实例
     mEpollFd = epoll_create1(EPOLL_CLOEXEC);
     if (mEpollFd < 0) {
         PLOG(ERROR) << "epoll_create1 failed";
         return false;
     }
 
-    // 必须先屏蔽 SIGTERM/SIGINT，signalfd 才能接管
+    // SIGTERM（系统 stop pushd 或关机时发来）和 SIGINT（Ctrl+C）默认会直接强杀进程
+    // 必须先屏蔽 SIGTERM/SIGINT，signalfd 才能接管，这样信号到来时就会变成mSignalFd可读事件，pushd可以优雅退出
+    // sigset_t 是一个集合类型，sigemptyset先清空集合，sigaddset再把SIGTERM/SIGINT加入集合
+    // SIG_BLOCK告诉内核，把mask里的这两个信号屏蔽掉，别按默认方式处理，然后转由mSignalFd接管
     sigset_t mask;
     sigemptyset(&mask);
     sigaddset(&mask, SIGTERM);
@@ -142,19 +148,23 @@ bool PushDaemon::addToEpoll(int fd, std::uint32_t events) {
 }
 
 bool PushDaemon::connectAndStart() {
+    // 连接前做一些本地的准备工作
     if (!mController.prepareBeforeConnect()) {
         return false;
     }
 
+    // 正式连接
     if (!mConnection.connectTo(kServerIp, kServerPort)) {
         LOG(WARNING) << "failed to connect to " << kServerIp << ':' << kServerPort;
         return false;
     }
 
+    // 把socket连接add到epoll中去监听
     if (!addToEpoll(mConnection.fd(), EPOLLIN | EPOLLRDHUP)) {
         return false;
     }
 
+    // 连接成功，告诉SessionController，他会去更新一些状态，并发请求
     return mController.onConnected(Clock::now());
 }
 

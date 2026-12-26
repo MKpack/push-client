@@ -147,6 +147,7 @@ bool generateUuidV4(std::string& outUuid) {
     } while (fd < 0 && errno == EINTR);
     if (fd < 0) return false;
 
+    // 固定16字节的容量
     std::array<std::uint8_t, 16> bytes{};
     std::size_t offset = 0;
     while (offset < bytes.size()) {
@@ -161,10 +162,16 @@ bool generateUuidV4(std::string& outUuid) {
     close(fd);
 
     // RFC 4122 version 4 & variant
+    // 0x0F: 0000 1111 清空高4位，0x40: 0100 0000 高四位强制写成 0100，表示版本4 
+    // 0x3F: 0011 1111 0x80: 1000 0000 高两位强制写成 10，表示范围为 8-b
     bytes[6] = static_cast<std::uint8_t>((bytes[6] & 0x0F) | 0x40);
     bytes[8] = static_cast<std::uint8_t>((bytes[8] & 0x3F) | 0x80);
 
     char formatted[37];
+
+    // exmaple：d18f75d5-a1ab-49d0-957e-bfe7077c3073
+    // %02x 以两位十六进制输出，不足两位前面补0，小写
+    // 一个字节对应两位十六进制数
     const int written = std::snprintf(
             formatted, sizeof(formatted),
             "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
@@ -186,7 +193,7 @@ DeviceRegistrationStore::DeviceRegistrationStore(
     : mInstallUuidPath(std::move(installUuidPath)),
       mDeviceIdPath(std::move(deviceIdPath)) {}
 
-
+// 加载或创建 install_uuid
 bool DeviceRegistrationStore::loadOrCreateInstallUuid(std::string& outInstallUuid) const {
     bool notFound = false;
     if (!readUuidFile(mInstallUuidPath, outInstallUuid, notFound)) {
@@ -195,7 +202,7 @@ bool DeviceRegistrationStore::loadOrCreateInstallUuid(std::string& outInstallUui
     if (!notFound) {
         return true;
     }
-
+    // 没读到，生成全新的 install_uuid并落盘
     std::string generated;
     if (!generateUuidV4(generated) || !writeUuidFileAtomic(mInstallUuidPath, generated)) {
         return false;
